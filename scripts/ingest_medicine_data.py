@@ -6,12 +6,11 @@ import sys
 from datetime import datetime
 
 # Add app to path to use mongo_client if needed, or just define it here
-MONGO_URI = "mongodb+srv://samaypowade9:samay2005@cluster0.jvwb3d8.mongodb.net/?appName=Cluster0"
-DB_NAME = "pharmacy_management"
+from app.config import settings
 
 def get_db():
-    client = pymongo.MongoClient(MONGO_URI)
-    return client[DB_NAME]
+    client = pymongo.MongoClient(settings.MONGO_URI)
+    return client[settings.DB_NAME]
 
 def ingest_medicines(file_path, collection_name, name_col, mapping=None):
     db = get_db()
@@ -58,16 +57,27 @@ def ingest_medicines(file_path, collection_name, name_col, mapping=None):
     print("Done.")
 
 if __name__ == "__main__":
+    # Use command line arguments or default to current directory
+    data_dir = sys.argv[1] if len(sys.argv) > 1 else "."
+
     # Indian Pharmaceutical Products
-    ingest_medicines(
-        "d:/My Project/Sanjeevani/indian_pharmaceutical_products_clean.csv",
-        "medicine_master",
-        "brand_name"
-    )
+    indian_pharma_path = os.path.join(data_dir, "indian_pharmaceutical_products_clean.csv")
+    if os.path.exists(indian_pharma_path):
+        ingest_medicines(
+            indian_pharma_path,
+            "medicine_master",
+            "brand_name"
+        )
+    else:
+        print(f"Skipping {indian_pharma_path} (not found)")
     
     # All Medicine Databased (Substitutes & Side Effects)
-    ingest_medicines(
-        "d:/My Project/Sanjeevani/all_medicine databased.csv",
-        "medicine_substitutes",
-        "name"
-    )
+    all_medicine_path = os.path.join(data_dir, "all_medicine databased.csv")
+    if os.path.exists(all_medicine_path):
+        ingest_medicines(
+            all_medicine_path,
+            "medicine_substitutes",
+            "name"
+        )
+    else:
+        print(f"Skipping {all_medicine_path} (not found)")

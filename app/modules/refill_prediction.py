@@ -111,7 +111,7 @@ class RefillPredictionService:
         last_order = orders[-1]
 
         # Parse date
-        raw_date = last_order.get("purchase_date")
+        raw_date = last_order.get("purchase_date") or last_order.get("Order Date") or last_order.get("Order Date ")
         if isinstance(raw_date, (int, float)):
             base_date = datetime(1899, 12, 30) + timedelta(days=float(raw_date))
         elif isinstance(raw_date, str):
@@ -129,7 +129,8 @@ class RefillPredictionService:
 
         # Quantity and dosage frequency
         try:
-            quantity = float(last_order.get("quantity", 1.0))
+            q_val = last_order.get("quantity") or last_order.get("Quantity Ordered") or last_order.get("Quantity") or 1.0
+            quantity = float(q_val)
         except (ValueError, TypeError):
             quantity = 1.0
 
@@ -144,7 +145,14 @@ class RefillPredictionService:
             daily_dosage = 1.0  # fallback like "as needed"
 
         # Determine multiplier from package size
-        product_doc = self.db.products.find_one({"product_name": product_id})
+        product_doc = self.db.products.find_one({
+            "$or": [
+                {"product_name": product_id},
+                {"medicine_name": product_id},
+                {"Medicine Name": product_id},
+                {"Product ID": product_id}
+            ]
+        })
         multiplier = 1.0
         if product_doc:
             size_str = str(product_doc.get("package_size", ""))
@@ -283,10 +291,16 @@ class RefillPredictionService:
 
         pipeline = [
             {
+                "$project": {
+                    "pid": {"$ifNull": ["$patient_id", "$Patient ID"]},
+                    "pname": {"$ifNull": ["$product_name", "$Medicine Name"]},
+                }
+            },
+            {
                 "$group": {
                     "_id": {
-                        "patient_id": "$patient_id",
-                        "product_name": "$product_name",
+                        "patient_id": "$pid",
+                        "product_name": "$pname",
                     },
                     "order_count": {"$sum": 1},
                 }
@@ -334,8 +348,8 @@ class RefillPredictionService:
             self.db["consumer_orders"]
             .find(
                 {
-                    "patient_id": patient_id,
-                    "product_name": product_id,
+                    "$or": [{"patient_id": patient_id}, {"Patient ID": patient_id}],
+                    "$or": [{"product_name": product_id}, {"Medicine Name": product_id}],
                 }
             )
             .sort("purchase_date", 1)
@@ -345,7 +359,7 @@ class RefillPredictionService:
     def _extract_sorted_dates(orders: List[Dict]) -> List[datetime]:
         dates: List[datetime] = []
         for o in orders:
-            raw = o.get("purchase_date")
+            raw = o.get("purchase_date") or o.get("Order Date") or o.get("Order Date ")
             if isinstance(raw, (int, float)):
                 dates.append(datetime(1899, 12, 30) + timedelta(days=float(raw)))
             elif isinstance(raw, datetime):

@@ -21,8 +21,9 @@ from datetime import datetime, timedelta, timezone
 
 
 def _make_orders(patient_id: str, medicine: str, n: int = 5):
-    """Return *n* fake orders spaced 30 days apart."""
-    base = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    """Return *n* fake orders spaced 30 days apart, ending near 'now'."""
+    now = datetime.now(timezone.utc)
+    base = now - timedelta(days=30 * n)
     return [
         {
             "Patient ID": patient_id,
@@ -47,40 +48,46 @@ def seeded_db():
     Seed an in-memory MongoDB (mongomock or real) with test patient data
     and return the database handle + helpers.
     """
-    from app.database.mongo_client import get_db
+    import mongomock
+    from unittest.mock import patch
 
-    db = get_db()
-    # Clear any residual test data
-    db["consumer_orders"].delete_many({"Patient ID": {"$in": ["TPRED001", "TPRED002"]}})
-    db["patients"].delete_many({"patient_id": {"$in": ["TPRED001", "TPRED002"]}})
+    with patch("app.database.mongo_client.get_client") as mock_get_client:
+        mock_client = mongomock.MongoClient()
+        mock_get_client.return_value = mock_client
 
-    # Insert test orders
-    orders_p1 = _make_orders("TPRED001", "Metformin 500mg", n=6)
-    orders_p2 = _make_orders("TPRED002", "Atorvastatin 10mg", n=2)
-    db["consumer_orders"].insert_many(orders_p1 + orders_p2)
+        from app.database.mongo_client import get_db
+        db = get_db()
+        # Clear any residual test data
+        db["consumer_orders"].delete_many({"Patient ID": {"$in": ["TPRED001", "TPRED002"]}})
+        db["patients"].delete_many({"patient_id": {"$in": ["TPRED001", "TPRED002"]}})
 
-    # Insert test patient docs
-    db["patients"].insert_many(
-        [
-            {
-                "patient_id": "TPRED001",
-                "name": "Test Patient 1",
-                "regular_medicines": ["Metformin 500mg"],
-            },
-            {
-                "patient_id": "TPRED002",
-                "name": "Test Patient 2",
-                "regular_medicines": ["Atorvastatin 10mg"],
-            },
-        ]
-    )
+        # Insert test orders
+        orders_p1 = _make_orders("TPRED001", "Metformin 500mg", n=6)
+        orders_p2 = _make_orders("TPRED002", "Atorvastatin 10mg", n=2)
+        db["consumer_orders"].insert_many(orders_p1 + orders_p2)
 
-    yield db
+        # Insert test patient docs
+        db["patients"].insert_many(
+            [
+                {
+                    "patient_id": "TPRED001",
+                    "name": "Test Patient 1",
+                    "regular_medicines": ["Metformin 500mg"],
+                },
+                {
+                    "patient_id": "TPRED002",
+                    "name": "Test Patient 2",
+                    "regular_medicines": ["Atorvastatin 10mg"],
+                },
+            ]
+        )
 
-    # Cleanup
-    db["consumer_orders"].delete_many({"Patient ID": {"$in": ["TPRED001", "TPRED002"]}})
-    db["patients"].delete_many({"patient_id": {"$in": ["TPRED001", "TPRED002"]}})
-    db["predictions"].delete_many({"patient_id": {"$in": ["TPRED001", "TPRED002"]}})
+        yield db
+
+        # Cleanup
+        db["consumer_orders"].delete_many({"Patient ID": {"$in": ["TPRED001", "TPRED002"]}})
+        db["patients"].delete_many({"patient_id": {"$in": ["TPRED001", "TPRED002"]}})
+        db["predictions"].delete_many({"patient_id": {"$in": ["TPRED001", "TPRED002"]}})
 
 
 # ──────────────────────────────────────────────────────────────────────────────

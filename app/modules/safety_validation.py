@@ -335,9 +335,16 @@ class SafetyValidationService:
         since = datetime.now(tz=timezone.utc) - timedelta(days=days)
         recent = self.db["consumer_orders"].find_one(
             {
-                "$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}],
-                "Medicine Name": product_id,
-                "Order Date": {"$gte": since},
+                "$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}, {"patient_id": patient_id}],
+                "$or": [
+                    {"Medicine Name": product_id},
+                    {"medicine_name": product_id},
+                    {"product_name": product_id}
+                ],
+                "$or": [
+                    {"Order Date": {"$gte": since}},
+                    {"purchase_date": {"$gte": since}}
+                ],
                 "Order Status": {"$ne": "Cancelled"},
                 "merchant_id": merchant_id,
             }
@@ -376,11 +383,15 @@ class SafetyValidationService:
         past_orders = list(
             self.db["consumer_orders"].find(
                 {
-                    "$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}],
-                    "Medicine Name": product_id,
+                    "$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}, {"patient_id": patient_id}],
+                    "$or": [
+                        {"Medicine Name": product_id},
+                        {"medicine_name": product_id},
+                        {"product_name": product_id}
+                    ],
                     "merchant_id": merchant_id,
                 },
-                {"Quantity Ordered": 1, "Quantity": 1},
+                {"Quantity Ordered": 1, "Quantity": 1, "quantity": 1},
             )
         )
         qtys: List[float] = []
@@ -433,9 +444,9 @@ class SafetyValidationService:
         )
 
         for order in pending_orders:
-            pid = order.get("Patient ID") or order.get("Patient Name") or ""
-            med = order.get("Medicine Name") or ""
-            qty = float(order.get("Quantity Ordered") or order.get("Quantity") or 1)
+            pid = order.get("Patient ID") or order.get("Patient Name") or order.get("patient_id") or ""
+            med = order.get("Medicine Name") or order.get("medicine_name") or order.get("product_name") or ""
+            qty = float(order.get("Quantity Ordered") or order.get("Quantity") or order.get("quantity") or 1)
 
             if not pid or not med:
                 continue
@@ -483,6 +494,8 @@ class SafetyValidationService:
                         "$or": [
                             {"Product ID": product_id},
                             {"Medicine Name": product_id},
+                            {"medicine_name": product_id},
+                            {"product_name": product_id},
                             {"Generic Name": product_id},
                         ]
                     },
@@ -491,12 +504,17 @@ class SafetyValidationService:
             }
         )
 
-    def _get_inventory(self, product_id: str) -> Optional[Dict[str, Any]]:
+    def _get_inventory(self, product_id: str, merchant_id: str) -> Optional[Dict[str, Any]]:
         return self.db["inventory"].find_one(
             {
-                "$or": [
-                    {"product_id": product_id},
-                    {"medicine_name": product_id},
+                "$and": [
+                    {
+                        "$or": [
+                            {"product_id": product_id},
+                            {"medicine_name": product_id},
+                        ]
+                    },
+                    {"merchant_id": merchant_id}
                 ]
             }
         )

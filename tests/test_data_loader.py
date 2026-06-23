@@ -15,17 +15,11 @@ from __future__ import annotations
 import os
 import tempfile
 from datetime import datetime
+from unittest.mock import patch
+import mongomock
 
 import pandas as pd
 import pytest
-
-# ── Optional: use a test / in-memory Mongo via mongomock ───────────────────
-try:
-    import mongomock
-
-    USE_MONGOMOCK = True
-except ImportError:
-    USE_MONGOMOCK = False
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -107,25 +101,14 @@ def sample_products_xlsx(tmp_path_factory):
 @pytest.fixture(scope="module")
 def loader(sample_orders_xlsx, sample_products_xlsx):
     """Return a DataLoader connected to real (or mocked) MongoDB."""
-    if USE_MONGOMOCK:
-        import mongomock
-        from unittest.mock import patch
-
-        mock_client = mongomock.MongoClient()
-        with patch("app.database.mongo_client.get_client", return_value=mock_client):
-            from app.modules.data_loader import DataLoader
-
-            ldr = DataLoader()
-            ldr.load_consumer_orders(sample_orders_xlsx, replace=True)
-            ldr.load_products(sample_products_xlsx, replace=True)
-            return ldr
-    else:
+    mock_client = mongomock.MongoClient()
+    with patch("app.database.mongo_client.get_client", return_value=mock_client):
         from app.modules.data_loader import DataLoader
 
         ldr = DataLoader()
         ldr.load_consumer_orders(sample_orders_xlsx, replace=True)
         ldr.load_products(sample_products_xlsx, replace=True)
-        return ldr
+        yield ldr
 
 
 # ──────────────────────────────────────────────────────────────────────────────
