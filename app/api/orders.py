@@ -204,6 +204,7 @@ def validate_order(body: ValidateOrderRequest, user: dict = Depends(get_current_
             body.patient_id,
             body.medicine_name,
             body.quantity,
+            merchant_id=user["merchant_id"],
             prescription_provided=body.prescription_provided,
         )
         return {"status": "ok", "data": result}

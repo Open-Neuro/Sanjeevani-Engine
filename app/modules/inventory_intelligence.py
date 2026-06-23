@@ -145,11 +145,18 @@ class InventoryIntelligenceService:
         # Calculate daily velocity
         order_qty = list(self.db["consumer_orders"].aggregate([
             {"$match": {
-                "Medicine Name": medicine_name, 
+                "$or": [
+                    {"Medicine Name": medicine_name},
+                    {"medicine_name": medicine_name},
+                    {"product_name": medicine_name}
+                ],
                 "merchant_id": merchant_id,
-                "Order Date": {"$gte": since}
+                "$or": [
+                    {"Order Date": {"$gte": since}},
+                    {"purchase_date": {"$gte": since}}
+                ]
             }},
-            {"$group": {"_id": None, "total": {"$sum": {"$toDouble": "$Quantity"}}}}
+            {"$group": {"_id": None, "total": {"$sum": {"$toDouble": {"$ifNull": ["$Quantity", {"$ifNull": ["$Quantity Ordered", "$quantity"]}]}}}}}
         ]))
         
         total_units = order_qty[0]["total"] if order_qty else 0
@@ -182,25 +189,19 @@ class InventoryIntelligenceService:
         since = now - timedelta(days=30)
 
         pipeline = [
-            {
-                "$group": {
-                    "_id": "$Medicine Name",
-                    "total_orders": {"$sum": 1},
-                    "last_30d": {
-                        "$sum": {"$cond": [{"$and": [{"$gte": ["$Order Date", since]}, {"$eq": ["$merchant_id", merchant_id]}]}, 1, 0]}
-                    },
-                }
-            },
-        ]
-        # Wait, it's better to $match merchant_id early in pipeline
-        pipeline = [
             {"$match": {"merchant_id": merchant_id}},
             {
+                "$project": {
+                    "mname": {"$ifNull": ["$Medicine Name", {"$ifNull": ["$medicine_name", "$product_name"]}]},
+                    "odate": {"$ifNull": ["$Order Date", "$purchase_date"]}
+                }
+            },
+            {
                 "$group": {
-                    "_id": "$Medicine Name",
+                    "_id": "$mname",
                     "total_orders": {"$sum": 1},
                     "last_30d": {
-                        "$sum": {"$cond": [{"$gte": ["$Order Date", since]}, 1, 0]}
+                        "$sum": {"$cond": [{"$gte": ["$odate", since]}, 1, 0]}
                     },
                 }
             },
@@ -267,15 +268,30 @@ class InventoryIntelligenceService:
         ``trend`` (increasing / decreasing / stable), and ``slope`` (Δ orders/month).
         """
         pipeline = [
-            {"$match": {"Medicine Name": product_id, "merchant_id": merchant_id}},
+            {
+                "$match": {
+                    "$or": [
+                        {"Medicine Name": product_id},
+                        {"medicine_name": product_id},
+                        {"product_name": product_id}
+                    ],
+                    "merchant_id": merchant_id
+                }
+            },
+            {
+                "$project": {
+                    "odate": {"$ifNull": ["$Order Date", "$purchase_date"]},
+                    "oqty": {"$ifNull": ["$Quantity Ordered", {"$ifNull": ["$Quantity", "$quantity"]}]}
+                }
+            },
             {
                 "$group": {
                     "_id": {
-                        "year": {"$year": "$Order Date"},
-                        "month": {"$month": "$Order Date"},
+                        "year": {"$year": "$odate"},
+                        "month": {"$month": "$odate"},
                     },
                     "orders": {"$sum": 1},
-                    "qty": {"$sum": {"$ifNull": ["$Quantity Ordered", 0]}},
+                    "qty": {"$sum": {"$ifNull": ["$oqty", 0]}},
                 }
             },
             {"$sort": {"_id.year": 1, "_id.month": 1}},

@@ -67,7 +67,7 @@ class PatientContextService:
         """Lightweight fallback: build a minimal profile from order history."""
         orders = list(
             self.db["consumer_orders"]
-            .find({"$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}]})
+            .find({"$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}, {"patient_id": patient_id}]})
             .sort("Order Date", -1)
             .limit(200)
         )
@@ -406,8 +406,13 @@ class PatientContextService:
             self.db["consumer_orders"]
             .find(
                 {
-                    "$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}],
-                    "$or": [{"Medicine Name": product_id}, {"Product ID": product_id}],
+                    "$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}, {"patient_id": patient_id}],
+                    "$or": [
+                        {"Medicine Name": product_id},
+                        {"Product ID": product_id},
+                        {"product_name": product_id},
+                        {"medicine_name": product_id}
+                    ],
                 }
             )
             .sort("Order Date", 1)
@@ -419,11 +424,18 @@ class PatientContextService:
         pipeline = [
             {
                 "$match": {
-                    "$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}],
-                    "Order Date": {"$gte": since},
+                    "$or": [{"Patient ID": patient_id}, {"Patient Name": patient_id}, {"patient_id": patient_id}],
+                    "$or": [
+                        {"Order Date": {"$gte": since}},
+                        {"purchase_date": {"$gte": since}}
+                    ]
                 }
             },
-            {"$group": {"_id": "$Medicine Name"}},
+            {
+                "$group": {
+                    "_id": {"$ifNull": ["$Medicine Name", {"$ifNull": ["$product_name", "$medicine_name"]}]}
+                }
+            },
         ]
         return [
             r["_id"] for r in self.db["consumer_orders"].aggregate(pipeline) if r["_id"]
@@ -431,7 +443,7 @@ class PatientContextService:
 
     @staticmethod
     def _get_date(order: Dict[str, Any]) -> Optional[datetime]:
-        raw = order.get("Order Date") or order.get("Purchase Date") or order.get("Date")
+        raw = order.get("Order Date") or order.get("Purchase Date") or order.get("Date") or order.get("purchase_date")
         if isinstance(raw, datetime):
             return raw
         if isinstance(raw, str):
@@ -445,7 +457,7 @@ class PatientContextService:
     def _extract_dates(orders: List[Dict[str, Any]]) -> List[datetime]:
         dates = []
         for o in orders:
-            raw = o.get("Order Date") or o.get("Purchase Date") or o.get("Date")
+            raw = o.get("Order Date") or o.get("Purchase Date") or o.get("Date") or o.get("purchase_date")
             if isinstance(raw, datetime):
                 dates.append(raw)
             elif isinstance(raw, str):
